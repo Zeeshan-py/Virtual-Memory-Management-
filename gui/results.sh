@@ -3,18 +3,16 @@
 # File: gui/results.sh
 # Project: Virtual Memory Management Simulator (VMemSim)
 # Description:
-#   Executes the Phase 2 Bash page-replacement algorithm functions (run_fifo,
-#   run_lru, run_optimal) and displays step-by-step memory frame tables,
-#   summary statistics, and three-algorithm comparisons using YAD list dialogs.
+#   Calls the Bash algorithm functions (run_fifo, run_lru, run_optimal),
+#   reads their output, and displays step-by-step tables and comparisons in YAD.
 # ==============================================================================
 
-# Global array populated by parse_algorithm_trace_cells
+# Array holding table cells (Step, Page, Frames, Status, Evicted) for YAD --list
 TRACE_CELLS=()
 
-# Displays an error dialog if an algorithm function returns a failure code.
+# Shows a simple error dialog if an algorithm run fails.
 show_execution_error_dialog() {
     local message="$1"
-    local err_status=0
 
     yad --error \
         --no-markup \
@@ -25,19 +23,10 @@ show_execution_error_dialog() {
         --text="$message" \
         --button="OK:0"
 
-    err_status=$?
-    case "$err_status" in
-        0|252)
-            return 0
-            ;;
-        *)
-            return "$err_status"
-            ;;
-    esac
+    return 0
 }
 
-# Extracts a summary value (such as "Total Page Hits" or "Hit Ratio") from the
-# formatted text output produced by run_fifo, run_lru, or run_optimal.
+# Finds a summary line (such as "Total Page Hits : 2") and prints its value ("2").
 extract_summary_value() {
     local algo_output="$1"
     local label="$2"
@@ -54,109 +43,107 @@ extract_summary_value() {
     return 1
 }
 
-# Parses step-by-step trace lines from Phase 2 algorithm output into TRACE_CELLS
-# as 5 cells per row: Step, Page, Frames, Status, Evicted.
+# Reads each step row from the algorithm output and adds 5 cells to TRACE_CELLS.
+# Example step line:
+#   5    | 4    | [1 | 4 | 3]    | FAULT  | 2
 parse_algorithm_trace_cells() {
     local algo_output="$1"
     local line=""
-    local step_regex='^([0-9]+)[[:space:]]*\|[[:space:]]*([0-9]+)[[:space:]]*\|[[:space:]]*(\[[^]]+\])[[:space:]]*\|[[:space:]]*(HIT|FAULT)[[:space:]]*\|[[:space:]]*([^[:space:]]+)'
+    local left_part=""
+    local middle_part=""
+    local right_part=""
+    local step_num=""
+    local page_num=""
+    local frames_box=""
+    local status_word=""
+    local evicted_page=""
 
     TRACE_CELLS=()
 
     while IFS= read -r line; do
-        if [[ "$line" =~ $step_regex ]]; then
+        # Only step rows contain "[" and "]" around the frame contents
+        if [[ "$line" == *"["*"]"* ]]; then
+            # Split the line into 3 pieces: before '[', inside '[...]', and after ']'
+            left_part="${line%%\[*}"
+            middle_part="${line#*\[}"
+            middle_part="${middle_part%%\]*}"
+            right_part="${line#*\]}"
+
+            # Replace '|' with spaces on the left and right pieces so 'read' splits words
+            left_part="${left_part//|/ }"
+            right_part="${right_part//|/ }"
+
+            read -r step_num page_num <<< "$left_part"
+            read -r status_word evicted_page <<< "$right_part"
+            frames_box="[${middle_part}]"
+
             TRACE_CELLS+=(
-                "${BASH_REMATCH[1]}"
-                "${BASH_REMATCH[2]}"
-                "${BASH_REMATCH[3]}"
-                "${BASH_REMATCH[4]}"
-                "${BASH_REMATCH[5]}"
+                "$step_num"
+                "$page_num"
+                "$frames_box"
+                "$status_word"
+                "$evicted_page"
             )
         fi
     done <<< "$algo_output"
 }
 
-# Maps a YAD results window exit status to controller navigation codes:
-#   0 -> Run Another Simulation (return to Configuration)
-#   2 -> Return to Dashboard (button 2 or window closed with X / Esc 252)
-#   4 -> Exit application
-#   1 -> Unexpected YAD / GTK failure
-map_results_dialog_status() {
-    local status="$1"
-
-    case "$status" in
-        0)
-            return 0
-            ;;
-        2|252)
-            return 2
-            ;;
-        4)
-            return 4
-            ;;
-        *)
-            echo "Error: YAD results dialog failed unexpectedly (exit code: $status)." >&2
-            return 1
-            ;;
-    esac
-}
-
-# Runs a single selected algorithm (FIFO, LRU, or Optimal) and displays its
-# step-by-step frame visualization and summary statistics in YAD.
+# Runs one selected algorithm (FIFO, LRU, or Optimal) and shows its table in YAD.
 show_single_algorithm_results() {
     local algo_choice="$1"
     local num_frames="$2"
     local ref_string="$3"
 
-    local algo_fn=""
     local algo_title=""
-
-    case "$algo_choice" in
-        "FIFO")
-            algo_fn="run_fifo"
-            algo_title="FIFO (First-In, First-Out)"
-            ;;
-        "LRU")
-            algo_fn="run_lru"
-            algo_title="LRU (Least Recently Used)"
-            ;;
-        "Optimal")
-            algo_fn="run_optimal"
-            algo_title="Optimal Page Replacement"
-            ;;
-        *)
-            show_execution_error_dialog "Unknown algorithm selection: '$algo_choice'."
-            return 0
-            ;;
-    esac
-
     local algo_output=""
     local algo_rc=0
-    algo_output="$("$algo_fn" "$num_frames" "$ref_string" 2>&1)" || algo_rc=$?
 
-    if (( algo_rc != 0 )); then
-        echo "$algo_output" >&2
-        show_execution_error_dialog $'Algorithm execution failed:\n\n'"$algo_output" || return 1
+    # Run the chosen Bash algorithm function
+    if [[ "$algo_choice" == "FIFO" ]]; then
+        algo_title="FIFO (First-In, First-Out)"
+        algo_output="$(run_fifo "$num_frames" "$ref_string" 2>&1)"
+        algo_rc=$?
+    elif [[ "$algo_choice" == "LRU" ]]; then
+        algo_title="LRU (Least Recently Used)"
+        algo_output="$(run_lru "$num_frames" "$ref_string" 2>&1)"
+        algo_rc=$?
+    elif [[ "$algo_choice" == "Optimal" ]]; then
+        algo_title="Optimal Page Replacement"
+        algo_output="$(run_optimal "$num_frames" "$ref_string" 2>&1)"
+        algo_rc=$?
+    else
+        show_execution_error_dialog "Unknown algorithm: '$algo_choice'."
         return 0
     fi
 
-    # Print trace to terminal log as well
+    if (( algo_rc != 0 )); then
+        echo "$algo_output" >&2
+        show_execution_error_dialog "Algorithm execution failed:
+
+$algo_output"
+        return 0
+    fi
+
+    # Print the trace to the terminal as well
     echo "$algo_output"
 
-    local total_refs total_hits total_faults hit_ratio fault_ratio
+    # Extract summary statistics
+    local total_refs=""
+    local total_hits=""
+    local total_faults=""
+    local hit_ratio=""
+    local fault_ratio=""
+
     total_refs="$(extract_summary_value "$algo_output" "Total Page References")"
     total_hits="$(extract_summary_value "$algo_output" "Total Page Hits")"
     total_faults="$(extract_summary_value "$algo_output" "Total Page Faults")"
     hit_ratio="$(extract_summary_value "$algo_output" "Hit Ratio")"
     fault_ratio="$(extract_summary_value "$algo_output" "Fault Ratio")"
 
+    # Extract step-by-step rows for the YAD table
     parse_algorithm_trace_cells "$algo_output"
 
-    if (( ${#TRACE_CELLS[@]} == 0 )); then
-        show_execution_error_dialog "Algorithm completed, but no step-by-step trace rows were generated."
-        return 0
-    fi
-
+    # Shorten very long reference strings in the top summary label
     local display_ref="$ref_string"
     if (( ${#display_ref} > 60 )); then
         display_ref="${display_ref:0:57}..."
@@ -169,7 +156,7 @@ show_single_algorithm_results() {
     summary_header+="<b>Total Page Hits:</b> ${total_hits} (${hit_ratio})    |    "
     summary_header+="<b>Total Page Faults:</b> ${total_faults} (${fault_ratio})\n"
 
-    local dialog_status=0
+    local status=0
     yad --list \
         --title="Virtual Memory Management Simulator — ${algo_choice} Results" \
         --center \
@@ -192,53 +179,59 @@ show_single_algorithm_results() {
         --button="Exit:4" \
         -- \
         "${TRACE_CELLS[@]}" >/dev/null
-    dialog_status=$?
+    status=$?
 
-    map_results_dialog_status "$dialog_status"
-    return $?
+    if (( status == 0 )); then
+        return 0
+    elif (( status == 2 || status == 252 )); then
+        return 2
+    elif (( status == 4 )); then
+        return 4
+    else
+        echo "Error: YAD results window failed (code: $status)." >&2
+        return 1
+    fi
 }
 
-# Runs FIFO, LRU, and Optimal on the same inputs and displays a side-by-side
-# comparison table of references, hits, faults, hit ratios, and fault ratios.
+# Runs all three algorithms on the same input and compares their results in YAD.
 show_comparison_results() {
     local num_frames="$1"
     local ref_string="$2"
 
-    local fifo_out="" lru_out="" opt_out=""
-    local rc=0
+    local fifo_out=""
+    local lru_out=""
+    local opt_out=""
 
-    fifo_out="$(run_fifo "$num_frames" "$ref_string" 2>&1)" || rc=$?
-    if (( rc != 0 )); then
-        echo "$fifo_out" >&2
-        show_execution_error_dialog $'FIFO execution failed:\n\n'"$fifo_out" || return 1
+    fifo_out="$(run_fifo "$num_frames" "$ref_string" 2>&1)"
+    if (( $? != 0 )); then
+        show_execution_error_dialog "FIFO failed: $fifo_out"
         return 0
     fi
 
-    lru_out="$(run_lru "$num_frames" "$ref_string" 2>&1)" || rc=$?
-    if (( rc != 0 )); then
-        echo "$lru_out" >&2
-        show_execution_error_dialog $'LRU execution failed:\n\n'"$lru_out" || return 1
+    lru_out="$(run_lru "$num_frames" "$ref_string" 2>&1)"
+    if (( $? != 0 )); then
+        show_execution_error_dialog "LRU failed: $lru_out"
         return 0
     fi
 
-    opt_out="$(run_optimal "$num_frames" "$ref_string" 2>&1)" || rc=$?
-    if (( rc != 0 )); then
-        echo "$opt_out" >&2
-        show_execution_error_dialog $'Optimal execution failed:\n\n'"$opt_out" || return 1
+    opt_out="$(run_optimal "$num_frames" "$ref_string" 2>&1)"
+    if (( $? != 0 )); then
+        show_execution_error_dialog "Optimal failed: $opt_out"
         return 0
     fi
 
-    # Print all three traces to terminal stdout
+    # Print all three traces to the terminal
     echo "$fifo_out"
     echo ""
     echo "$lru_out"
     echo ""
     echo "$opt_out"
 
-    local total_refs
-    local fifo_hits fifo_faults fifo_hit_r fifo_fault_r
-    local lru_hits lru_faults lru_hit_r lru_fault_r
-    local opt_hits opt_faults opt_hit_r opt_fault_r
+    # Extract summary values for each algorithm
+    local total_refs=""
+    local fifo_hits="" fifo_faults="" fifo_hit_r="" fifo_fault_r=""
+    local lru_hits=""  lru_faults=""  lru_hit_r=""  lru_fault_r=""
+    local opt_hits=""  opt_faults=""  opt_hit_r=""  opt_fault_r=""
 
     total_refs="$(extract_summary_value "$fifo_out" "Total Page References")"
 
@@ -257,7 +250,7 @@ show_comparison_results() {
     opt_hit_r="$(extract_summary_value "$opt_out" "Hit Ratio")"
     opt_fault_r="$(extract_summary_value "$opt_out" "Fault Ratio")"
 
-    # Determine lowest fault count in pure Bash
+    # Find the lowest fault count among the three algorithms
     local min_faults="$fifo_faults"
     if (( lru_faults < min_faults )); then
         min_faults="$lru_faults"
@@ -266,27 +259,25 @@ show_comparison_results() {
         min_faults="$opt_faults"
     fi
 
-    local best_algos=()
+    # Collect the name(s) of the algorithm(s) tied for lowest faults
+    local best_display=""
     if (( fifo_faults == min_faults )); then
-        best_algos+=( "FIFO" )
+        best_display="FIFO"
     fi
     if (( lru_faults == min_faults )); then
-        best_algos+=( "LRU" )
+        if [[ -n "$best_display" ]]; then
+            best_display="${best_display}, LRU"
+        else
+            best_display="LRU"
+        fi
     fi
     if (( opt_faults == min_faults )); then
-        best_algos+=( "Optimal" )
-    fi
-
-    local best_display=""
-    local idx=0
-    local name
-    for name in "${best_algos[@]}"; do
-        if (( idx > 0 )); then
-            best_display+=", "
+        if [[ -n "$best_display" ]]; then
+            best_display="${best_display}, Optimal"
+        else
+            best_display="Optimal"
         fi
-        best_display+="$name"
-        idx=$(( idx + 1 ))
-    done
+    fi
 
     local display_ref="$ref_string"
     if (( ${#display_ref} > 60 )); then
@@ -304,7 +295,7 @@ show_comparison_results() {
         "Optimal Page Replacement"   "$total_refs" "$opt_hits"  "$opt_faults"  "$opt_hit_r"  "$opt_fault_r"
     )
 
-    local dialog_status=0
+    local status=0
     yad --list \
         --title="Virtual Memory Management Simulator — Algorithm Comparison" \
         --center \
@@ -328,13 +319,21 @@ show_comparison_results() {
         --button="Exit:4" \
         -- \
         "${comparison_cells[@]}" >/dev/null
-    dialog_status=$?
+    status=$?
 
-    map_results_dialog_status "$dialog_status"
-    return $?
+    if (( status == 0 )); then
+        return 0
+    elif (( status == 2 || status == 252 )); then
+        return 2
+    elif (( status == 4 )); then
+        return 4
+    else
+        echo "Error: YAD comparison window failed (code: $status)." >&2
+        return 1
+    fi
 }
 
-# Entry dispatcher for Phase 3 results presentation.
+# Chooses between the single-algorithm table and the 3-algorithm comparison table.
 run_and_display_results() {
     local selected_algo="$1"
     local num_frames="$2"

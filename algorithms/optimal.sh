@@ -3,27 +3,22 @@
 # File: algorithms/optimal.sh
 # Project: Virtual Memory Management Simulator (VMemSim)
 # Description:
-#   Implements the Optimal Page Replacement algorithm entirely in GNU Bash.
+#   Beginner-friendly Bash implementation of the Optimal Page Replacement
+#   algorithm.
 #
-#   Optimal Policy:
-#   - On a page hit, no page is replaced.
-#   - On a page fault with empty frames available, loads into the lowest-index
-#     empty frame.
-#   - On a page fault when all frames are full, scans future references and
-#     replaces the resident page whose next use is farthest in the future.
-#   - If one or more resident pages are never referenced again, selects the
-#     candidate in the lowest-index frame for deterministic behavior.
-#
-# Usage:
-#   Direct CLI: ./algorithms/optimal.sh <num_frames> "<page_reference_string>"
-#   Sourced:    source algorithms/optimal.sh && run_optimal <num_frames> "<pages>"
+# How Optimal Works:
+#   1. On a PAGE HIT, nothing is replaced.
+#   2. On a PAGE FAULT with an empty frame ("-"), load into the first empty frame.
+#   3. On a PAGE FAULT when all frames are full, look ahead at future pages:
+#      - Replace the page that will NOT be used again, or whose next use is
+#        farthest in the future.
+#      - If multiple pages are never used again, pick the lowest-index frame.
 # ==============================================================================
 
 set -u
 
-# Formats (count / total * 100) to two decimal places using pure Bash integer
-# half-up rounding so no external calculator (bc/awk/python) is required.
-vmemsim_format_percentage() {
+# Calculates (count * 100 / total) rounded to 2 decimal places using integer math.
+calculate_percentage() {
     local count="$1"
     local total="$2"
 
@@ -32,95 +27,109 @@ vmemsim_format_percentage() {
         return 0
     fi
 
-    local scaled=$(( (2 * count * 10000 + total) / (2 * total) ))
-    local whole=$(( scaled / 100 ))
-    local frac=$(( scaled % 100 ))
-    printf "%d.%02d" "$whole" "$frac"
+    local hundredths=$(( (count * 10000 + total / 2) / total ))
+    local whole_part=$(( hundredths / 100 ))
+    local decimal_part=$(( hundredths % 100 ))
+
+    printf "%d.%02d" "$whole_part" "$decimal_part"
 }
 
-# Formats the current physical frames array as "[p0 | p1 | ...]".
-vmemsim_format_frames() {
-    local display="["
-    local idx=0
-    local val
+# Builds a readable string showing all frames, such as "[4 | 2 | 3]".
+format_frames_display() {
+    local text="["
+    local index=0
+    local value=""
 
-    for val in "$@"; do
-        if (( idx > 0 )); then
-            display+=" | "
+    for value in "$@"; do
+        if (( index > 0 )); then
+            text="${text} | "
         fi
-        display+="$val"
-        idx=$(( idx + 1 ))
+        text="${text}${value}"
+        index=$(( index + 1 ))
     done
-    display+="]"
-    printf "%s" "$display"
+
+    text="${text}]"
+    printf "%s" "$text"
 }
 
-# Executes the Optimal page replacement simulation.
+# Main Optimal simulation function.
+# Arguments:
+#   $1 -> Number of physical memory frames (example: 3)
+#   $2.. -> Space-separated page reference string (example: "1 2 3 1 4 2 5")
 run_optimal() {
+    # Step 1: Check that both frame count and page reference string were given
     if (( $# < 2 )); then
         echo "Error: Missing input arguments." >&2
         echo "Usage: run_optimal <num_frames> <page_reference_string>" >&2
         return 1
     fi
 
-    local raw_frames="$1"
-    local raw_ref="${*:2}"
+    local frame_input="$1"
+    shift
+    local reference_input="$*"
 
-    # Validate number of physical memory frames (positive integer 1..1024)
-    if [[ -z "$raw_frames" || ! "$raw_frames" =~ ^[0-9]+$ ]]; then
-        echo "Error: Invalid frame count '$raw_frames'. Number of frames must be a positive integer." >&2
+    # Step 2: Validate the number of frames
+    if [[ -z "$frame_input" || ! "$frame_input" =~ ^[0-9]+$ ]]; then
+        echo "Error: Invalid frame count '$frame_input'. Frame count must be a positive integer." >&2
         return 1
     fi
 
-    local stripped_frames="${raw_frames#"${raw_frames%%[!0]*}"}"
-    if [[ -z "$stripped_frames" ]]; then
-        echo "Error: Invalid frame count '$raw_frames'. Number of frames must be at least 1." >&2
-        return 1
-    fi
-    if (( ${#stripped_frames} > 4 )); then
-        echo "Error: Frame count '$raw_frames' exceeds maximum supported simulation limit (1024)." >&2
+    while [[ "$frame_input" == 0* && "$frame_input" != "0" ]]; do
+        frame_input="${frame_input#0}"
+    done
+
+    if [[ "$frame_input" == "0" ]]; then
+        echo "Error: Invalid frame count '0'. Number of frames must be at least 1." >&2
         return 1
     fi
 
-    local num_frames=$(( 10#$stripped_frames ))
+    if (( ${#frame_input} > 4 )); then
+        echo "Error: Frame count '$frame_input' exceeds maximum limit (1024)." >&2
+        return 1
+    fi
+
+    local num_frames=$(( frame_input ))
     if (( num_frames < 1 || num_frames > 1024 )); then
         echo "Error: Frame count '$num_frames' must be between 1 and 1024." >&2
         return 1
     fi
 
-    # Normalize whitespace/newlines and split page tokens safely without globbing
-    local cleaned_ref="${raw_ref//$'\r'/ }"
-    cleaned_ref="${cleaned_ref//$'\n'/ }"
+    # Step 3: Split and validate the page reference string
+    reference_input="${reference_input//$'\r'/ }"
+    reference_input="${reference_input//$'\n'/ }"
 
-    local raw_tokens=()
-    IFS=$' \t' read -r -a raw_tokens <<< "$cleaned_ref"
+    local raw_pages=()
+    IFS=$' \t' read -r -a raw_pages <<< "$reference_input"
 
-    if (( ${#raw_tokens[@]} == 0 )); then
+    if (( ${#raw_pages[@]} == 0 )); then
         echo "Error: Page reference string cannot be empty." >&2
         return 1
     fi
 
     local pages=()
-    local tok
-    local stripped_tok
-    for tok in "${raw_tokens[@]}"; do
-        if [[ ! "$tok" =~ ^[0-9]+$ ]]; then
-            echo "Error: Invalid page number '$tok'. Reference string must contain non-negative integers only." >&2
+    local token=""
+    for token in "${raw_pages[@]}"; do
+        if [[ ! "$token" =~ ^[0-9]+$ ]]; then
+            echo "Error: Invalid page number '$token'. Pages must be non-negative integers." >&2
             return 1
         fi
-        stripped_tok="${tok#"${tok%%[!0]*}"}"
-        [[ -z "$stripped_tok" ]] && stripped_tok="0"
-        if (( ${#stripped_tok} > 9 )); then
-            echo "Error: Page number '$tok' is too large (maximum 9 digits)." >&2
+
+        while [[ "$token" == 0* && "$token" != "0" ]]; do
+            token="${token#0}"
+        done
+
+        if (( ${#token} > 9 )); then
+            echo "Error: Page number '$token' is too large (maximum 9 digits)." >&2
             return 1
         fi
-        pages+=( "$(( 10#$stripped_tok ))" )
+
+        pages+=( "$token" )
     done
 
-    # Initialize physical memory frames to "-" (empty)
+    # Step 4: Initialize all memory frames to "-" (empty)
     local frames=()
-    local f
-    for (( f = 0; f < num_frames; f++ )); do
+    local i=0
+    for (( i = 0; i < num_frames; i++ )); do
         frames+=( "-" )
     done
 
@@ -128,15 +137,17 @@ run_optimal() {
     local total_hits=0
     local total_faults=0
 
-    # Dynamic column width so frame contents stay aligned for any frame count
     local frame_col_width=$(( num_frames * 4 + 2 ))
     if (( frame_col_width < 14 )); then
         frame_col_width=14
     fi
-    local separator_dashes
-    printf -v separator_dashes '%*s' "$frame_col_width" ''
-    separator_dashes="${separator_dashes// /-}"
 
+    local separator_dashes=""
+    for (( i = 0; i < frame_col_width; i++ )); do
+        separator_dashes="${separator_dashes}-"
+    done
+
+    # Step 5: Print table header
     echo "========================================================================"
     echo "Algorithm: Optimal Page Replacement"
     echo "Frames: $num_frames"
@@ -145,95 +156,99 @@ run_optimal() {
     printf "%-4s | %-4s | %-${frame_col_width}s | %-6s | %s\n" "Step" "Page" "Frames" "Status" "Evicted"
     printf -- "-----+------+-%s-+--------+--------\n" "$separator_dashes"
 
-    local idx
-    local future_idx
-    local step
-    local page
-    local is_hit
-    local empty_idx
-    local victim_idx
-    local farthest_next_use
-    local next_use
-    local status
-    local evicted
-    local frame_str
+    # Step 6: Process each page request by array index (0 to total_refs - 1)
+    local current_index=0
+    local future_index=0
+    local step=0
+    local page=""
+    local page_found=0
+    local empty_frame=-1
+    local victim_frame=0
+    local farthest_index=-1
+    local next_use_index=-1
+    local status=""
+    local evicted="-"
+    local frame_text=""
 
-    for (( idx = 0; idx < total_refs; idx++ )); do
-        step=$(( idx + 1 ))
-        page="${pages[$idx]}"
-        is_hit=0
+    for (( current_index = 0; current_index < total_refs; current_index++ )); do
+        step=$(( current_index + 1 ))
+        page="${pages[$current_index]}"
+        page_found=0
         evicted="-"
 
-        # Check whether the requested page is already loaded in memory
-        for (( f = 0; f < num_frames; f++ )); do
-            if [[ "${frames[$f]}" == "$page" ]]; then
-                is_hit=1
+        # Check if the page is already in one of the frames
+        for (( i = 0; i < num_frames; i++ )); do
+            if [[ "${frames[$i]}" == "$page" ]]; then
+                page_found=1
                 break
             fi
         done
 
-        if (( is_hit == 1 )); then
-            # Page HIT: keep all frames unchanged
+        if (( page_found == 1 )); then
+            # HIT: Keep all frames unchanged
             status="HIT"
             total_hits=$(( total_hits + 1 ))
         else
-            # Page FAULT
+            # FAULT: Page is not in memory
             status="FAULT"
             total_faults=$(( total_faults + 1 ))
 
-            # Use the lowest-index empty frame if one is available
-            empty_idx=-1
-            for (( f = 0; f < num_frames; f++ )); do
-                if [[ "${frames[$f]}" == "-" ]]; then
-                    empty_idx=$f
+            # Check if an empty frame ("-") is available
+            empty_frame=-1
+            for (( i = 0; i < num_frames; i++ )); do
+                if [[ "${frames[$i]}" == "-" ]]; then
+                    empty_frame=$i
                     break
                 fi
             done
 
-            if (( empty_idx != -1 )); then
-                frames[$empty_idx]="$page"
+            if (( empty_frame != -1 )); then
+                frames[$empty_frame]="$page"
             else
-                # All frames are occupied: look ahead in pages[idx+1 .. total_refs-1]
-                victim_idx=0
-                farthest_next_use=-1
+                # All frames are full: look ahead at future pages
+                victim_frame=0
+                farthest_index=-1
 
-                for (( f = 0; f < num_frames; f++ )); do
-                    next_use=-1
-                    for (( future_idx = idx + 1; future_idx < total_refs; future_idx++ )); do
-                        if [[ "${pages[$future_idx]}" == "${frames[$f]}" ]]; then
-                            next_use=$future_idx
+                for (( i = 0; i < num_frames; i++ )); do
+                    next_use_index=-1
+
+                    # Find when frames[i] will be referenced next
+                    for (( future_index = current_index + 1; future_index < total_refs; future_index++ )); do
+                        if [[ "${pages[$future_index]}" == "${frames[$i]}" ]]; then
+                            next_use_index=$future_index
                             break
                         fi
                     done
 
-                    # If this frame's page is never used again, pick it immediately.
-                    # Because frames are scanned from index 0 upward, breaking on the
-                    # first never-used-again page guarantees the lowest-index frame tie-break.
-                    if (( next_use == -1 )); then
-                        victim_idx=$f
+                    # If frames[i] is never used again, select it right away.
+                    # Because i goes 0, 1, 2..., this picks the lowest-index frame on ties.
+                    if (( next_use_index == -1 )); then
+                        victim_frame=$i
                         break
                     fi
 
-                    if (( next_use > farthest_next_use )); then
-                        farthest_next_use=$next_use
-                        victim_idx=$f
+                    # Otherwise keep track of the page used farthest in the future
+                    if (( next_use_index > farthest_index )); then
+                        farthest_index=$next_use_index
+                        victim_frame=$i
                     fi
                 done
 
-                evicted="${frames[$victim_idx]}"
-                frames[$victim_idx]="$page"
+                evicted="${frames[$victim_frame]}"
+                frames[$victim_frame]="$page"
             fi
         fi
 
-        frame_str="$(vmemsim_format_frames "${frames[@]}")"
+        frame_text="$(format_frames_display "${frames[@]}")"
         printf "%-4d | %-4d | %-${frame_col_width}s | %-6s | %s\n" \
-            "$step" "$page" "$frame_str" "$status" "$evicted"
+            "$step" "$page" "$frame_text" "$status" "$evicted"
     done
 
-    local hit_ratio
-    local fault_ratio
-    hit_ratio="$(vmemsim_format_percentage "$total_hits" "$total_refs")"
-    fault_ratio="$(vmemsim_format_percentage "$total_faults" "$total_refs")"
+    # Step 7: Calculate hit/fault percentages and print summary
+    local hit_ratio=""
+    local fault_ratio=""
+    hit_ratio="$(calculate_percentage "$total_hits" "$total_refs")"
+    fault_ratio="$(calculate_percentage "$total_faults" "$total_refs")"
 
     echo "------------------------------------------------------------------------"
     echo "Summary:"
@@ -247,7 +262,7 @@ run_optimal() {
     return 0
 }
 
-# Allow direct execution from the terminal as well as sourcing
+# Run directly if executed from the terminal
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     run_optimal "$@"
     exit $?

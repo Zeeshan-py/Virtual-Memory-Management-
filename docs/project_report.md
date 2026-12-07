@@ -228,10 +228,10 @@ Every results screen offers three direct actions: **Run Another Simulation**, **
 - **Safe Error Handling (`set -u` without `set -e`):** YAD communicates normal user choices via exit codes (`0` = primary button, `2` / `4` = secondary buttons, `252` = window close `X` or `Esc`). Omitting `set -e` allows Bash `case` blocks to handle every button and window closure intentionally.
 - **Glob-Proof Input Tokenization:** Reference strings are normalized for CR/LF and split using `IFS=$' \t' read -r -a`, which prevents shell wildcards such as `*` or `?` from expanding into filenames before regex validation (`^[0-9]+$`).
 - **64-Bit Overflow & Freeze Protection:** Leading zeros are stripped and digit lengths are checked before `$(( 10#... ))` arithmetic (`1..1024` frames in CLI, `1..64` frames in GUI, up to 9 digits per page number), preventing 64-bit signed integer wrap-around on multi-digit inputs.
-- **Pure-Bash Two-Decimal Percentage Math:** Ratios are rounded to two decimal places using pure Bash integer half-up arithmetic without external tools:
+- **Pure-Bash Two-Decimal Percentage Math:** Ratios are rounded to two decimal places using pure Bash integer arithmetic without external tools:
   ```bash
-  scaled=$(( (2 * count * 10000 + total) / (2 * total) ))
-  printf "%d.%02d" "$(( scaled / 100 ))" "$(( scaled % 100 ))"
+  hundredths=$(( (count * 10000 + total / 2) / total ))
+  printf "%d.%02d" "$(( hundredths / 100 ))" "$(( hundredths % 100 ))"
   ```
 - **Option-Safe YAD Calls:** Positional form defaults and table cells are always passed after `--` so values starting with `-` (such as `-` for empty/evicted cells or `-3` during invalid input recovery) are never parsed by GTK as CLI flags.
 

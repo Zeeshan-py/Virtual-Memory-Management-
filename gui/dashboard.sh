@@ -3,15 +3,17 @@
 # File: gui/dashboard.sh
 # Project: Virtual Memory Management Simulator (VMemSim)
 # Description:
-#   Displays the main YAD graphical dashboard and coordinates screen navigation
-#   between the Dashboard, Simulation Configuration, and Simulation Results views.
+#   Shows the main welcome window and controls navigation between:
+#     1. Dashboard screen
+#     2. Configuration screen
+#     3. Results screen
 # ==============================================================================
 
-# Displays the main VMemSim welcome window.
-# Button exit codes:
-#   0   -> Start Simulation clicked
-#   2   -> Exit button clicked
-#   252 -> Window closed (X) or Escape key pressed
+# Opens the main welcome dashboard window.
+# YAD return codes:
+#   0   -> User clicked "Start Simulation"
+#   2   -> User clicked "Exit"
+#   252 -> User closed the window (X) or pressed Esc
 show_dashboard_window() {
     yad --form \
         --title="Virtual Memory Management Simulator" \
@@ -27,76 +29,53 @@ show_dashboard_window() {
     return $?
 }
 
-# Main GUI navigation loop connecting Dashboard -> Configuration -> Results.
-# Avoids recursive function calls so repeated simulations never grow the call stack.
+# Controls which window is currently shown using a simple 'while true' loop.
 launch_dashboard() {
     local current_screen="dashboard"
-    local step_status=0
+    local status=0
 
     while true; do
-        case "$current_screen" in
-            "dashboard")
-                show_dashboard_window
-                step_status=$?
+        if [[ "$current_screen" == "dashboard" ]]; then
+            show_dashboard_window
+            status=$?
 
-                case "$step_status" in
-                    0)
-                        # "Start Simulation" -> open Configuration form
-                        current_screen="configuration"
-                        ;;
-                    2|252)
-                        # "Exit" button (2) or closed window X / Esc (252) -> exit cleanly
-                        return 0
-                        ;;
-                    *)
-                        echo "Error: YAD could not open the graphical dashboard (exit code: $step_status)." >&2
-                        echo "Please check that WSLg or an X11/Wayland display server is active." >&2
-                        return "$step_status"
-                        ;;
-                esac
-                ;;
+            if (( status == 0 )); then
+                current_screen="configuration"
+            elif (( status == 2 || status == 252 )); then
+                return 0
+            else
+                echo "Error: Could not open YAD dashboard window (code: $status)." >&2
+                return "$status"
+            fi
 
-            "configuration")
-                open_configuration_window
-                step_status=$?
+        elif [[ "$current_screen" == "configuration" ]]; then
+            open_configuration_window
+            status=$?
 
-                case "$step_status" in
-                    0)
-                        # Valid inputs submitted -> run algorithm(s) and show Results
-                        current_screen="results"
-                        ;;
-                    2)
-                        # User clicked "Cancel / Back" or closed Configuration with X
-                        current_screen="dashboard"
-                        ;;
-                    *)
-                        return "$step_status"
-                        ;;
-                esac
-                ;;
+            if (( status == 0 )); then
+                current_screen="results"
+            elif (( status == 2 )); then
+                current_screen="dashboard"
+            else
+                return "$status"
+            fi
 
-            "results")
-                run_and_display_results "$CONFIG_ALGORITHM" "$CONFIG_FRAMES" "$CONFIG_REF_STRING"
-                step_status=$?
+        elif [[ "$current_screen" == "results" ]]; then
+            run_and_display_results "$CONFIG_ALGORITHM" "$CONFIG_FRAMES" "$CONFIG_REF_STRING"
+            status=$?
 
-                case "$step_status" in
-                    0)
-                        # "Run Another Simulation" -> return to Configuration
-                        current_screen="configuration"
-                        ;;
-                    2)
-                        # "Return to Dashboard" or closed Results window with X
-                        current_screen="dashboard"
-                        ;;
-                    4)
-                        # "Exit" clicked in Results window -> exit cleanly
-                        return 0
-                        ;;
-                    *)
-                        return "$step_status"
-                        ;;
-                esac
-                ;;
-        esac
+            if (( status == 0 )); then
+                # User clicked "Run Another Simulation"
+                current_screen="configuration"
+            elif (( status == 2 )); then
+                # User clicked "Return to Dashboard" or closed Results with X
+                current_screen="dashboard"
+            elif (( status == 4 )); then
+                # User clicked "Exit"
+                return 0
+            else
+                return "$status"
+            fi
+        fi
     done
 }
