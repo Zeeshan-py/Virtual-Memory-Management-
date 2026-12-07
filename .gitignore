@@ -1,0 +1,17 @@
+# Generated simulation output files
+output/*.csv
+output/*.log
+output/*.txt
+!output/.gitkeep
+
+# Temporary and editor backup files
+*~
+*.swp
+*.swo
+*.tmp
+*.bak
+
+# Operating system metadata files
+.DS_Store
+Thumbs.db
+Desktop.ini
