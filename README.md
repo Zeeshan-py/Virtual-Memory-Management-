@@ -1,118 +1,137 @@
 # VMemSim — Virtual Memory Management Simulator
 
-**VMemSim** is an educational desktop application developed as a 5th-semester Computer Engineering Operating Systems Lab project. It simulates classical virtual memory **page replacement algorithms** entirely in **GNU Bash**, using **YAD (Yet Another Dialog)** over **GTK** to provide a clean graphical user interface on **Ubuntu (WSL2)**.
+**VMemSim** is an academic Operating Systems semester project (5th Semester, Computer Engineering) that simulates virtual memory **page replacement algorithms** entirely in **GNU Bash**, paired with a clean **YAD (Yet Another Dialog)** GTK desktop interface running on **Ubuntu (WSL2 / WSLg)**.
+
+All calculations, input validation, memory frame state transitions, eviction rules, and percentage computations are implemented strictly in **Bash**. **YAD** is used solely for graphical user interaction and tabular result presentation.
 
 ---
 
-## Main Features
+## Features
 
-- **Graphical Dashboard:** Simple GTK window interface powered by YAD.
-- **Configurable Memory Parameters:** Set physical memory frame counts and custom page reference strings *(planned for upcoming phases)*.
-- **Three Page Replacement Algorithms in Pure Bash:**
+- **Main Graphical Dashboard:** Clean GTK welcome interface with instant access to simulation setup.
+- **Validated Simulation Configuration:** Configure physical memory frame counts and custom whitespace-separated page reference strings with friendly graphical error dialogs for invalid inputs.
+- **Three Classical Page Replacement Algorithms (Pure Bash):**
   - **FIFO** (First-In, First-Out)
   - **LRU** (Least Recently Used)
-  - **Optimal** Page Replacement
-- **Step-by-Step Frame Visualization:** Inspect physical frame contents and **Page Hit / Page Fault** status after each page reference.
-- **Performance Metrics & Comparison:** Calculate total hits, total faults, hit ratio, fault ratio, and compare all three algorithms side by side.
-- **Logs & CSV Output:** View terminal trace logs and export structured CSV summaries to `output/`.
-
-> **Current Status — Phase 1 Complete:** Project setup, modular directory structure, requirements specification, entry-point validation (`main.sh`), and the initial YAD graphical dashboard (`gui/dashboard.sh`) are implemented. Algorithm modules and configuration/results screens are scaffolded for subsequent phases.
-
----
-
-## Technology Stack
-
-- **Operating System:** Ubuntu on WSL2 (with WSLg enabled for Linux GUI apps)
-- **Programming Language:** GNU Bash (100% of application logic, validation, and algorithms)
-- **GUI Tool:** YAD — Yet Another Dialog (GTK graphical dialogs)
-- **Testing:** Bash test scripts (`tests/test_algorithms.sh`)
-- **Outputs:** Terminal logs and CSV files (`output/`)
+  - **Optimal** Page Replacement (with deterministic lowest-index frame tie-breaking)
+- **Compare All Mode:** Execute FIFO, LRU, and Optimal side by side on identical inputs and automatically highlight the algorithm(s) with the lowest page fault count (including ties).
+- **Step-by-Step Memory Frame Visualization:** Inspect step number, referenced page, physical frame contents (`[1 | 4 | 3]`, with `-` for empty frames), `HIT` / `FAULT` status, and evicted page.
+- **Accurate Performance Statistics:** Computes Total Page References, Total Page Hits, Total Page Faults, Hit Ratio (`%`), and Fault Ratio (`%`) rounded to two decimal places using pure Bash integer math.
+- **Standalone CLI + Automated Test Suite:** Run any algorithm directly from the terminal or execute the 72-test automated verification script (`tests/test_algorithms.sh`).
 
 ---
 
-## Installation Instructions
+## Requirements
 
-### 1. Prerequisites
+- **Operating System:** Ubuntu 26.04.1 LTS (or Ubuntu 22.04+) on **WSL2** with **WSLg** enabled, or a native Ubuntu Linux desktop.
+- **Shell:** GNU Bash 5.x (tested on GNU Bash `5.3.9`).
+- **GUI Dependency:** `yad` (`7.2`, GTK+ 3).
+- **No external language runtimes required** (no Python, Node.js, C++, `bc`, or web frameworks).
 
-Ensure you are running **Ubuntu on WSL2** on Windows 10/11 with **WSLg** support (or a native Ubuntu Linux desktop).
+---
 
-Verify Bash and display variables inside your Ubuntu terminal:
+## Installation & Setup Instructions
 
-```bash
-bash --version
-echo "DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY"
-```
+1. Open your **Ubuntu (WSL2)** terminal and verify Bash and graphical display variables:
 
-### 2. Install YAD
+   ```bash
+   bash --version
+   echo "DISPLAY=$DISPLAY WAYLAND_DISPLAY=$WAYLAND_DISPLAY"
+   ```
 
-Install `yad` from Ubuntu's official package repository:
+2. Install **YAD** from Ubuntu's package repository:
 
-```bash
-sudo apt-get update
-sudo apt-get install -y yad
-```
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y yad
+   yad --version
+   ```
 
-Confirm the installation:
+3. Clone the repository (or navigate to the project directory) and ensure scripts are executable:
 
-```bash
-yad --version
-```
+   ```bash
+   git clone https://github.com/Zeeshan-py/Virtual-Memory-Management-.git
+   cd Virtual-Memory-Management-
+   chmod +x main.sh gui/*.sh algorithms/*.sh tests/*.sh
+   ```
+
+   *(If running directly from the Windows `D:` mount in WSL2:)*
+   ```bash
+   cd "/mnt/d/SEMESTER 5/OS Lab/Project/VMemSim"
+   ```
 
 ---
 
 ## How to Run the Application
 
-1. Open your **Ubuntu (WSL2)** terminal and navigate to the `VMemSim` project directory:
+Launch the graphical application from your Ubuntu (WSL2) terminal:
 
-   ```bash
-   cd "/mnt/d/SEMESTER 5/OS Lab/Project/VMemSim"
-   ```
+```bash
+./main.sh
+```
 
-2. Ensure the entry script has executable permissions:
+You can also run each algorithm independently from the command line without opening the GUI:
 
-   ```bash
-   chmod +x main.sh gui/*.sh algorithms/*.sh tests/*.sh
-   ```
-
-3. Launch **VMemSim**:
-
-   ```bash
-   ./main.sh
-   ```
-   *(Or run explicitly with Bash: `bash main.sh`)*
-
----
-
-## Project Directory Structure
-
-```text
-VMemSim/
-│
-├── main.sh                     # Application entry point & dependency checker
-├── algorithms/
-│   ├── fifo.sh                 # FIFO page replacement logic (stub in Phase 1)
-│   ├── lru.sh                  # LRU page replacement logic (stub in Phase 1)
-│   └── optimal.sh              # Optimal page replacement logic (stub in Phase 1)
-├── gui/
-│   ├── dashboard.sh            # Initial YAD main welcome dashboard (Phase 1)
-│   ├── configuration.sh        # YAD simulation input dialog (stub in Phase 1)
-│   └── results.sh              # YAD visualization & comparison UI (stub in Phase 1)
-├── tests/
-│   └── test_algorithms.sh      # Automated Bash tests for algorithms (stub in Phase 1)
-├── docs/
-│   └── project_requirements.md # Formal semester project requirements document
-├── output/
-│   └── .gitkeep                # Directory for generated CSV files and logs
-├── .gitignore                  # Git ignore rules for temporary and output files
-└── README.md                   # Project overview, setup, and usage guide
+```bash
+./algorithms/fifo.sh 3 "1 2 3 1 4 2 5"
+./algorithms/lru.sh 3 "1 2 3 1 4 2 5"
+./algorithms/optimal.sh 3 "1 2 3 1 4 2 5"
 ```
 
 ---
 
-## Development Roadmap
+## How to Run Algorithm Tests
 
-- [x] **Phase 1 — Project Setup & Requirements:** Environment check, modular directory layout, formal `project_requirements.md`, `main.sh` entry controller, and basic YAD dashboard verification.
-- [ ] **Phase 2 — Input Configuration & Validation:** Implement `gui/configuration.sh` and Bash input validation for frame counts, page reference strings, and algorithm selection.
-- [ ] **Phase 3 — Core Page Replacement Algorithms:** Implement pure-Bash simulation engines for **FIFO**, **LRU**, and **Optimal** along with unit tests in `tests/test_algorithms.sh`.
-- [ ] **Phase 4 — Visualization, Comparison & CSV Export:** Implement step-by-step frame tables, hit/fault ratio summaries, all-algorithm comparison in `gui/results.sh`, and CSV export in `output/`.
-- [ ] **Phase 5 — Final Testing & Viva Preparation:** End-to-end integration checks, edge-case testing, and documentation polish.
+Execute the automated 72-case Bash verification suite:
+
+```bash
+./tests/test_algorithms.sh
+```
+
+Check Bash syntax across all scripts at any time:
+
+```bash
+bash -n main.sh gui/*.sh algorithms/*.sh tests/*.sh
+```
+
+---
+
+## Sample Input & Verified Results
+
+- **Number of Memory Frames:** `3`
+- **Page Reference String:** `1 2 3 1 4 2 5`
+
+| Algorithm | Total References | Page Hits | Page Faults | Hit Ratio | Fault Ratio |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **FIFO** | 7 | 2 | 5 | 28.57% | 71.43% |
+| **LRU** | 7 | 1 | 6 | 14.29% | 85.71% |
+| **Optimal** | 7 | 2 | 5 | 28.57% | 71.43% |
+
+---
+
+## Project Structure
+
+```text
+VMemSim/
+├── main.sh                     # Application entry point & dependency checker
+├── algorithms/
+│   ├── fifo.sh                 # Pure-Bash FIFO page replacement algorithm
+│   ├── lru.sh                  # Pure-Bash LRU page replacement algorithm
+│   └── optimal.sh              # Pure-Bash Optimal page replacement algorithm
+├── gui/
+│   ├── dashboard.sh            # Main YAD welcome dashboard & screen state loop
+│   ├── configuration.sh        # YAD configuration form & Bash input validator
+│   └── results.sh              # YAD step-by-step frame table & Compare All view
+├── tests/
+│   └── test_algorithms.sh      # 72-case automated Bash test suite
+├── docs/
+│   ├── project_requirements.md # Software requirements specification
+│   ├── project_report.md       # Complete 23-section academic project report
+│   ├── presentation.md         # 15-slide project demonstration presentation
+│   └── screenshots/
+│       └── README.md           # Screenshot filenames & Snipping Tool capture guide
+├── output/
+│   └── .gitkeep                # Directory reserved for simulation logs/exports
+├── .gitignore                  # Git ignore configuration
+└── README.md                   # Project overview, setup, and usage documentation
+```

@@ -86,9 +86,20 @@ validate_configuration_inputs() {
         return 1
     fi
 
-    local parsed_frames=$(( 10#$trimmed_frames ))
-    if (( parsed_frames < 1 )); then
+    local stripped_frames="${trimmed_frames#"${trimmed_frames%%[!0]*}"}"
+    if [[ -z "$stripped_frames" ]]; then
         VALIDATION_ERROR="Invalid Number of Memory Frames: '$trimmed_frames'."$'\n\nNumber of memory frames must be at least 1.'
+        return 1
+    fi
+
+    if (( ${#stripped_frames} > 2 )); then
+        VALIDATION_ERROR="Frame count '$trimmed_frames' is too large for GUI visualization."$'\n\nPlease enter a frame count between 1 and 64.'
+        return 1
+    fi
+
+    local parsed_frames=$(( 10#$stripped_frames ))
+    if (( parsed_frames < 1 || parsed_frames > 64 )); then
+        VALIDATION_ERROR="Invalid Number of Memory Frames: '$trimmed_frames'."$'\n\nPlease enter a frame count between 1 and 64.'
         return 1
     fi
 
@@ -106,12 +117,19 @@ validate_configuration_inputs() {
 
     local normalized_pages=()
     local tok
+    local stripped_tok
     for tok in "${raw_tokens[@]}"; do
         if [[ ! "$tok" =~ ^[0-9]+$ ]]; then
             VALIDATION_ERROR="Invalid page value '$tok' in Page Reference String."$'\n\nEnter whitespace-separated non-negative integers only (0, 1, 2, ...).'
             return 1
         fi
-        normalized_pages+=( "$(( 10#$tok ))" )
+        stripped_tok="${tok#"${tok%%[!0]*}"}"
+        [[ -z "$stripped_tok" ]] && stripped_tok="0"
+        if (( ${#stripped_tok} > 9 )); then
+            VALIDATION_ERROR="Page value '$tok' is too large (maximum 9 digits)."
+            return 1
+        fi
+        normalized_pages+=( "$(( 10#$stripped_tok ))" )
     done
 
     case "$raw_algo" in

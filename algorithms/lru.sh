@@ -66,15 +66,25 @@ run_lru() {
     local raw_frames="$1"
     local raw_ref="${*:2}"
 
-    # Validate number of physical memory frames (must be a positive integer >= 1)
+    # Validate number of physical memory frames (positive integer 1..1024)
     if [[ -z "$raw_frames" || ! "$raw_frames" =~ ^[0-9]+$ ]]; then
         echo "Error: Invalid frame count '$raw_frames'. Number of frames must be a positive integer." >&2
         return 1
     fi
 
-    local num_frames=$(( 10#$raw_frames ))
-    if (( num_frames < 1 )); then
+    local stripped_frames="${raw_frames#"${raw_frames%%[!0]*}"}"
+    if [[ -z "$stripped_frames" ]]; then
         echo "Error: Invalid frame count '$raw_frames'. Number of frames must be at least 1." >&2
+        return 1
+    fi
+    if (( ${#stripped_frames} > 4 )); then
+        echo "Error: Frame count '$raw_frames' exceeds maximum supported simulation limit (1024)." >&2
+        return 1
+    fi
+
+    local num_frames=$(( 10#$stripped_frames ))
+    if (( num_frames < 1 || num_frames > 1024 )); then
+        echo "Error: Frame count '$num_frames' must be between 1 and 1024." >&2
         return 1
     fi
 
@@ -92,12 +102,19 @@ run_lru() {
 
     local pages=()
     local tok
+    local stripped_tok
     for tok in "${raw_tokens[@]}"; do
         if [[ ! "$tok" =~ ^[0-9]+$ ]]; then
             echo "Error: Invalid page number '$tok'. Reference string must contain non-negative integers only." >&2
             return 1
         fi
-        pages+=( "$(( 10#$tok ))" )
+        stripped_tok="${tok#"${tok%%[!0]*}"}"
+        [[ -z "$stripped_tok" ]] && stripped_tok="0"
+        if (( ${#stripped_tok} > 9 )); then
+            echo "Error: Page number '$tok' is too large (maximum 9 digits)." >&2
+            return 1
+        fi
+        pages+=( "$(( 10#$stripped_tok ))" )
     done
 
     # Initialize physical memory frames to "-" and last-used timestamps to 0

@@ -181,6 +181,9 @@ echo "--- 2. Single Memory Frame (1 Frame) ---"
 assert_valid_case "2a. FIFO with 1 frame"    run_fifo    1 "1 2 2 3 3 3 1" 7 3 4 "42.86" "57.14"
 assert_valid_case "2b. LRU with 1 frame"     run_lru     1 "1 2 2 3 3 3 1" 7 3 4 "42.86" "57.14"
 assert_valid_case "2c. Optimal with 1 frame" run_optimal 1 "1 2 2 3 3 3 1" 7 3 4 "42.86" "57.14"
+assert_valid_case "2d. FIFO Test C (1 frame, '1 2 1 3 1')"    run_fifo    1 "1 2 1 3 1" 5 0 5 "0.00" "100.00"
+assert_valid_case "2e. LRU Test C (1 frame, '1 2 1 3 1')"     run_lru     1 "1 2 1 3 1" 5 0 5 "0.00" "100.00"
+assert_valid_case "2f. Optimal Test C (1 frame, '1 2 1 3 1')" run_optimal 1 "1 2 1 3 1" 5 0 5 "0.00" "100.00"
 
 # ------------------------------------------------------------------------------
 # 3. More frames than distinct pages (also verifies page number 0)
@@ -190,6 +193,9 @@ echo "--- 3. More Frames Than Distinct Pages (5 Frames, 3 Distinct Pages incl. 0
 assert_valid_case "3a. FIFO with spare frames"    run_fifo    5 "0 2 4 0 2 4 2 0" 8 5 3 "62.50" "37.50"
 assert_valid_case "3b. LRU with spare frames"     run_lru     5 "0 2 4 0 2 4 2 0" 8 5 3 "62.50" "37.50"
 assert_valid_case "3c. Optimal with spare frames" run_optimal 5 "0 2 4 0 2 4 2 0" 8 5 3 "62.50" "37.50"
+assert_valid_case "3d. FIFO Test D (4 frames, '1 2 3 1 2 3')"    run_fifo    4 "1 2 3 1 2 3" 6 3 3 "50.00" "50.00"
+assert_valid_case "3e. LRU Test D (4 frames, '1 2 3 1 2 3')"     run_lru     4 "1 2 3 1 2 3" 6 3 3 "50.00" "50.00"
+assert_valid_case "3f. Optimal Test D (4 frames, '1 2 3 1 2 3')" run_optimal 4 "1 2 3 1 2 3" 6 3 3 "50.00" "50.00"
 
 # ------------------------------------------------------------------------------
 # 4. Repeated identical page references
@@ -239,6 +245,7 @@ for entry in "FIFO:run_fifo" "LRU:run_lru" "Optimal:run_optimal"; do
     assert_invalid_case "6. $algo_label rejects text frames"     "$algo_func" "abc" "1 2 3"
     assert_invalid_case "6. $algo_label rejects decimal frames"  "$algo_func" "2.5" "1 2 3"
     assert_invalid_case "6. $algo_label rejects empty frames"    "$algo_func" ""    "1 2 3"
+    assert_invalid_case "6. $algo_label rejects 64-bit overflow frames" "$algo_func" "99999999999999999999" "1 2 3"
 done
 
 # ------------------------------------------------------------------------------
@@ -257,6 +264,7 @@ for entry in "FIFO:run_fifo" "LRU:run_lru" "Optimal:run_optimal"; do
     assert_invalid_case "7. $algo_label rejects alphabetic page token"       "$algo_func" "3" "1 two 3"
     assert_invalid_case "7. $algo_label rejects comma-separated pages"       "$algo_func" "3" "1,2,3"
     assert_invalid_case "7. $algo_label rejects wildcard '*' without crash"  "$algo_func" "3" "1 * 3"
+    assert_invalid_case "7. $algo_label rejects 64-bit overflow page number" "$algo_func" "3" "1 99999999999999999999 3"
 done
 
 echo ""

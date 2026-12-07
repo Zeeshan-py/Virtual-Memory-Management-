@@ -136,7 +136,7 @@ show_single_algorithm_results() {
 
     if (( algo_rc != 0 )); then
         echo "$algo_output" >&2
-        show_execution_error_dialog $'Algorithm execution failed:\n\n'"$algo_output"
+        show_execution_error_dialog $'Algorithm execution failed:\n\n'"$algo_output" || return 1
         return 0
     fi
 
@@ -157,9 +157,14 @@ show_single_algorithm_results() {
         return 0
     fi
 
+    local display_ref="$ref_string"
+    if (( ${#display_ref} > 60 )); then
+        display_ref="${display_ref:0:57}..."
+    fi
+
     local summary_header=""
     summary_header="<b><big>${algo_title} — Simulation Results</big></b>\n"
-    summary_header+="<b>Memory Frames:</b> ${num_frames}    |    <b>Reference String:</b> <tt>${ref_string}</tt>\n\n"
+    summary_header+="<b>Memory Frames:</b> ${num_frames}    |    <b>Reference String:</b> <tt>${display_ref}</tt>\n\n"
     summary_header+="<b>Total Page References:</b> ${total_refs}    |    "
     summary_header+="<b>Total Page Hits:</b> ${total_hits} (${hit_ratio})    |    "
     summary_header+="<b>Total Page Faults:</b> ${total_faults} (${fault_ratio})\n"
@@ -205,21 +210,21 @@ show_comparison_results() {
     fifo_out="$(run_fifo "$num_frames" "$ref_string" 2>&1)" || rc=$?
     if (( rc != 0 )); then
         echo "$fifo_out" >&2
-        show_execution_error_dialog $'FIFO execution failed:\n\n'"$fifo_out"
+        show_execution_error_dialog $'FIFO execution failed:\n\n'"$fifo_out" || return 1
         return 0
     fi
 
     lru_out="$(run_lru "$num_frames" "$ref_string" 2>&1)" || rc=$?
     if (( rc != 0 )); then
         echo "$lru_out" >&2
-        show_execution_error_dialog $'LRU execution failed:\n\n'"$lru_out"
+        show_execution_error_dialog $'LRU execution failed:\n\n'"$lru_out" || return 1
         return 0
     fi
 
     opt_out="$(run_optimal "$num_frames" "$ref_string" 2>&1)" || rc=$?
     if (( rc != 0 )); then
         echo "$opt_out" >&2
-        show_execution_error_dialog $'Optimal execution failed:\n\n'"$opt_out"
+        show_execution_error_dialog $'Optimal execution failed:\n\n'"$opt_out" || return 1
         return 0
     fi
 
@@ -283,9 +288,14 @@ show_comparison_results() {
         idx=$(( idx + 1 ))
     done
 
+    local display_ref="$ref_string"
+    if (( ${#display_ref} > 60 )); then
+        display_ref="${display_ref:0:57}..."
+    fi
+
     local comparison_header=""
     comparison_header="<b><big>Algorithm Comparison (FIFO vs. LRU vs. Optimal)</big></b>\n"
-    comparison_header+="<b>Memory Frames:</b> ${num_frames}    |    <b>Reference String:</b> <tt>${ref_string}</tt>\n"
+    comparison_header+="<b>Memory Frames:</b> ${num_frames}    |    <b>Reference String:</b> <tt>${display_ref}</tt>\n"
     comparison_header+="<b>Total Page References:</b> ${total_refs}    |    <b>Lowest Page Faults:</b> ${best_display} (${min_faults} faults)\n"
 
     local comparison_cells=(
